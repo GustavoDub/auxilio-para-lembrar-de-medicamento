@@ -18,14 +18,13 @@ class MedReminderApp extends StatelessWidget {
         builder: (context) {
           return Scaffold(
             appBar: AppBar(
-              title: const Text("MedReminder"),
+              title: const Text('MedReminder'),
               centerTitle: true,
             ),
 
             body: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -38,7 +37,7 @@ class MedReminderApp extends StatelessWidget {
                     const SizedBox(height: 20),
 
                     const Text(
-                      "Nunca mais esqueça seus medicamentos.",
+                      'Nunca mais esqueça seus medicamentos.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 22,
@@ -57,7 +56,7 @@ class MedReminderApp extends StatelessWidget {
                           ),
                         );
                       },
-                      child: const Text("Começar"),
+                      child: const Text('Começar'),
                     ),
                   ],
                 ),

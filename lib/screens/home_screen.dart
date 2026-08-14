@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/medication.dart';
 import 'add_medication_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -9,10 +10,10 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final List<String> medications = [];
+  final List<Medication> medications = [];
 
-  void addMedication() async {
-    final medication = await Navigator.push(
+  Future<void> addMedication() async {
+    final Medication? medication = await Navigator.push<Medication>(
       context,
       MaterialPageRoute(
         builder: (context) => const AddMedicationScreen(),
@@ -40,21 +41,39 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: TextStyle(
                   fontSize: 20,
                 ),
+                textAlign: TextAlign.center,
               ),
             )
           : ListView.builder(
               itemCount: medications.length,
+
               itemBuilder: (context, index) {
+                final medication = medications[index];
+
                 return ListTile(
-                  leading: const Icon(Icons.medication),
-                  title: Text(medications[index]),
+                  leading: const Icon(
+                    Icons.medication,
+                  ),
+
+                  title: Text(
+                    medication.name,
+                  ),
+
+                  subtitle: Text(
+                    '${medication.dosage} • '
+                    '${medication.time.format(context)} • '
+                    '${medication.frequency}x ao dia',
+                  ),
                 );
               },
             ),
 
       floatingActionButton: FloatingActionButton(
         onPressed: addMedication,
-        child: const Icon(Icons.add),
+
+        child: const Icon(
+          Icons.add,
+        ),
       ),
     );
   }
