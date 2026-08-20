@@ -1,165 +1,503 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
 import '../models/medication.dart';
 
 class AddMedicationScreen extends StatefulWidget {
-  const AddMedicationScreen({super.key});
+  final Medication? medication;
+
+  const AddMedicationScreen({
+    super.key,
+    this.medication,
+  });
 
   @override
-  State<AddMedicationScreen> createState() => _AddMedicationScreenState();
+  State<AddMedicationScreen> createState() =>
+      _AddMedicationScreenState();
 }
 
-class _AddMedicationScreenState extends State<AddMedicationScreen> {
-  final TextEditingController nameController = TextEditingController();
-  final TextEditingController dosageController = TextEditingController();
+class _AddMedicationScreenState
+    extends State<AddMedicationScreen> {
+  final TextEditingController nameController =
+      TextEditingController();
 
-  TimeOfDay? selectedTime;
+  final TextEditingController dosageController =
+      TextEditingController();
 
-  int selectedFrequency = 1;
+  final List<TimeOfDay> selectedTimes = [];
+
+  // Unidades disponíveis para a dosagem.
+  final List<String> dosageUnits = [
+    'mg',
+    'g',
+    'mcg',
+    'mL',
+  ];
+
+  String selectedDosageUnit = 'mg';
+
+  @override
+  void initState() {
+    super.initState();
+
+    final medication = widget.medication;
+
+    // Se estamos editando um medicamento,
+    // preenche os campos com os dados existentes.
+    if (medication != null) {
+      nameController.text = medication.name;
+
+      dosageController.text =
+          medication.dosageAmount % 1 == 0
+              ? medication.dosageAmount.toStringAsFixed(0)
+              : medication.dosageAmount.toString();
+
+      selectedDosageUnit =
+          medication.dosageUnit;
+
+      selectedTimes.addAll(
+        medication.times,
+      );
+    }
+  }
 
   @override
   void dispose() {
     nameController.dispose();
     dosageController.dispose();
+
     super.dispose();
   }
 
+  // ============================================================
+  // ADICIONAR HORÁRIO
+  // ============================================================
+
   Future<void> selectTime() async {
-    final TimeOfDay? time = await showTimePicker(
+    final TimeOfDay? pickedTime =
+        await showTimePicker(
       context: context,
       initialTime: TimeOfDay.now(),
     );
 
-    if (time != null) {
-      setState(() {
-        selectedTime = time;
-      });
+    if (pickedTime == null) {
+      return;
     }
-  }
 
-  void saveMedication() {
-    final name = nameController.text.trim();
-    final dosage = dosageController.text.trim();
+    // Verifica se o horário já foi adicionado.
+    final bool alreadyExists =
+        selectedTimes.any(
+      (time) =>
+          time.hour == pickedTime.hour &&
+          time.minute == pickedTime.minute,
+    );
 
-    if (name.isEmpty || dosage.isEmpty || selectedTime == null) {
+    if (alreadyExists) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Preencha todos os campos.'),
+          content: Text(
+            'Esse horário já foi adicionado.',
+          ),
         ),
       );
 
       return;
     }
 
-    final medication = Medication(
-      name: name,
-      dosage: dosage,
-      time: selectedTime!,
-      frequency: selectedFrequency,
+    setState(() {
+      selectedTimes.add(pickedTime);
+
+      // Mantém os horários em ordem.
+      selectedTimes.sort(
+        (a, b) {
+          final int minutesA =
+              a.hour * 60 + a.minute;
+
+          final int minutesB =
+              b.hour * 60 + b.minute;
+
+          return minutesA.compareTo(
+            minutesB,
+          );
+        },
+      );
+    });
+  }
+
+  // ============================================================
+  // REMOVER HORÁRIO
+  // ============================================================
+
+  void removeTime(int index) {
+    setState(() {
+      selectedTimes.removeAt(index);
+    });
+  }
+
+  // ============================================================
+  // SALVAR MEDICAMENTO
+  // ============================================================
+
+  void saveMedication() {
+    final String name =
+        nameController.text.trim();
+
+    final String dosageText =
+        dosageController.text.trim();
+
+    // Verifica o nome.
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Digite o nome do medicamento.',
+          ),
+        ),
+      );
+
+      return;
+    }
+
+    // Verifica a dosagem.
+    if (dosageText.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Digite a dosagem.',
+          ),
+        ),
+      );
+
+      return;
+    }
+
+    // Converte a dosagem para número.
+    final double? dosageAmount =
+        double.tryParse(
+      dosageText.replaceAll(',', '.'),
     );
 
-    Navigator.pop(context, medication);
+    // Verifica se a dosagem é válida.
+    if (dosageAmount == null ||
+        dosageAmount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Digite uma dosagem válida.',
+          ),
+        ),
+      );
+
+      return;
+    }
+
+    // Verifica se existe pelo menos um horário.
+    if (selectedTimes.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Adicione pelo menos um horário.',
+          ),
+        ),
+      );
+
+      return;
+    }
+
+    // Cria o objeto Medication.
+    final Medication medication =
+        Medication(
+      id: widget.medication?.id,
+      name: name,
+      dosageAmount: dosageAmount,
+      dosageUnit: selectedDosageUnit,
+      times: selectedTimes,
+    );
+
+    // Retorna o medicamento para a HomeScreen.
+    Navigator.pop(
+      context,
+      medication,
+    );
   }
+
+  // ============================================================
+  // INTERFACE
+  // ============================================================
 
   @override
   Widget build(BuildContext context) {
+    final bool isEditing =
+        widget.medication != null;
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Adicionar medicamento'),
+        title: Text(
+          isEditing
+              ? 'Editar medicamento'
+              : 'Adicionar medicamento',
+        ),
       ),
 
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
 
         child: Column(
+          crossAxisAlignment:
+              CrossAxisAlignment.stretch,
+
           children: [
+            // ==================================================
+            // NOME DO MEDICAMENTO
+            // ==================================================
+
             TextField(
               controller: nameController,
-              decoration: const InputDecoration(
-                labelText: 'Nome do medicamento',
-                hintText: 'Ex.: Paracetamol',
-                border: OutlineInputBorder(),
-              ),
-            ),
 
-            const SizedBox(height: 20),
+              keyboardType:
+                  TextInputType.text,
 
-            TextField(
-              controller: dosageController,
-              decoration: const InputDecoration(
-                labelText: 'Dosagem',
-                hintText: 'Ex.: 500 mg',
-                border: OutlineInputBorder(),
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            ListTile(
-              leading: const Icon(Icons.access_time),
-
-              title: const Text('Horário'),
-
-              subtitle: Text(
-                selectedTime == null
-                    ? 'Nenhum horário selecionado'
-                    : selectedTime!.format(context),
-              ),
-
-              trailing: const Icon(Icons.edit),
-
-              onTap: selectTime,
-            ),
-
-            const SizedBox(height: 20),
-
-            DropdownButtonFormField<int>(
-              value: selectedFrequency,
-
-              decoration: const InputDecoration(
-                labelText: 'Frequência',
-                border: OutlineInputBorder(),
-              ),
-
-              items: const [
-                DropdownMenuItem(
-                  value: 1,
-                  child: Text('1 vez ao dia'),
-                ),
-
-                DropdownMenuItem(
-                  value: 2,
-                  child: Text('2 vezes ao dia'),
-                ),
-
-                DropdownMenuItem(
-                  value: 3,
-                  child: Text('3 vezes ao dia'),
-                ),
-
-                DropdownMenuItem(
-                  value: 4,
-                  child: Text('4 vezes ao dia'),
+              // Permite letras, acentos,
+              // espaços e hífen.
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(
+                  RegExp(
+                    r'[A-Za-zÀ-ÖØ-öø-ÿ\s-]',
+                  ),
                 ),
               ],
 
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() {
-                    selectedFrequency = value;
-                  });
-                }
-              },
+              decoration: const InputDecoration(
+                labelText:
+                    'Nome do medicamento',
+
+                hintText:
+                    'Ex.: Paracetamol',
+
+                border:
+                    OutlineInputBorder(),
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            // ==================================================
+            // DOSAGEM
+            // ==================================================
+
+            const Text(
+              'Dosagem',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+
+            const SizedBox(height: 10),
+
+            Row(
+              children: [
+                // ==============================================
+                // QUANTIDADE
+                // ==============================================
+
+                Expanded(
+                  child: TextField(
+                    controller:
+                        dosageController,
+
+                    keyboardType:
+                        const TextInputType
+                            .numberWithOptions(
+                      decimal: true,
+                    ),
+
+                    // Permite somente números,
+                    // ponto e vírgula.
+                    inputFormatters: [
+                      FilteringTextInputFormatter
+                          .allow(
+                        RegExp(
+                          r'[\d,.]',
+                        ),
+                      ),
+                    ],
+
+                    decoration:
+                        const InputDecoration(
+                      labelText:
+                          'Quantidade',
+
+                      hintText:
+                          'Ex.: 500',
+
+                      border:
+                          OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(width: 12),
+
+                // ==============================================
+                // UNIDADE
+                // ==============================================
+
+                Expanded(
+                  child:
+                      DropdownButtonFormField<
+                          String>(
+                    initialValue:
+                        selectedDosageUnit,
+
+                    decoration:
+                        const InputDecoration(
+                      labelText:
+                          'Unidade',
+
+                      border:
+                          OutlineInputBorder(),
+                    ),
+
+                    items: dosageUnits
+                        .map(
+                          (unit) =>
+                              DropdownMenuItem<
+                                  String>(
+                            value: unit,
+
+                            child:
+                                Text(unit),
+                          ),
+                        )
+                        .toList(),
+
+                    onChanged:
+                        (value) {
+                      if (value == null) {
+                        return;
+                      }
+
+                      setState(() {
+                        selectedDosageUnit =
+                            value;
+                      });
+                    },
+                  ),
+                ),
+              ],
             ),
 
             const SizedBox(height: 30),
 
+            // ==================================================
+            // HORÁRIOS
+            // ==================================================
+
+            const Text(
+              'Horários',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight:
+                    FontWeight.bold,
+              ),
+            ),
+
+            const SizedBox(height: 10),
+
+            if (selectedTimes.isEmpty)
+              const Text(
+                'Nenhum horário adicionado.',
+              ),
+
+            if (selectedTimes.isNotEmpty)
+              ListView.builder(
+                shrinkWrap: true,
+
+                physics:
+                    const NeverScrollableScrollPhysics(),
+
+                itemCount:
+                    selectedTimes.length,
+
+                itemBuilder: (
+                  context,
+                  index,
+                ) {
+                  final TimeOfDay time =
+                      selectedTimes[index];
+
+                  return ListTile(
+                    contentPadding:
+                        EdgeInsets.zero,
+
+                    leading:
+                        const Icon(
+                      Icons.access_time,
+                    ),
+
+                    title: Text(
+                      time.format(
+                        context,
+                      ),
+                    ),
+
+                    trailing:
+                        IconButton(
+                      icon:
+                          const Icon(
+                        Icons.delete,
+                      ),
+
+                      onPressed: () {
+                        removeTime(
+                          index,
+                        );
+                      },
+                    ),
+                  );
+                },
+              ),
+
+            const SizedBox(height: 10),
+
+            // ==================================================
+            // BOTÃO ADICIONAR HORÁRIO
+            // ==================================================
+
+            OutlinedButton.icon(
+              onPressed: selectTime,
+
+              icon:
+                  const Icon(
+                Icons.add_alarm,
+              ),
+
+              label:
+                  const Text(
+                'Adicionar horário',
+              ),
+            ),
+
+            const SizedBox(height: 30),
+
+            // ==================================================
+            // BOTÃO SALVAR
+            // ==================================================
+
             SizedBox(
               width: double.infinity,
 
-              child: ElevatedButton(
-                onPressed: saveMedication,
+              child:
+                  ElevatedButton(
+                onPressed:
+                    saveMedication,
 
-                child: const Text('Salvar'),
+                child: Text(
+                  isEditing
+                      ? 'Salvar alterações'
+                      : 'Salvar medicamento',
+                ),
               ),
             ),
           ],
